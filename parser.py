@@ -1,92 +1,100 @@
 import re
 
-def parser(tokens):
-  mem_alloc = {}
-  addr = 2048
-  assembly = []
 
-  data_types = ["uint8_t"]
+def is_identifier(token):
+    return re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", token) is not None
 
-  x = 0
-  while (x < len(tokens)):
-    name = 0
+
+def is_number(token):
+    return re.fullmatch(r"\d+", token) is not None
+
+
+def check_bounds(tokens, x):
+    if x >= len(tokens):
+        raise SyntaxError("incomplete statement")
+
+
+def expect_token(tokens, x, expected):
+    check_bounds(tokens, x)
+
+    if tokens[x] != expected:
+        raise SyntaxError(f"expected '{expected}'")
+
+    return x + 1
+
+
+def parse_value(tokens, x):
     value = 1
-    print(tokens[x])
 
-    if data_types[0] == tokens[x]:
-      print("variable declaration found")
-      x += 1
-      if x == len(tokens):
-        print("incomplete statement")
-        return -1
+    check_bounds(tokens, x)
 
-      if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", tokens[x]):
-        print("variable identifier found")
-        if tokens[x] in mem_alloc:
-          print("variable of the same name already declared")
-          return -1
-        else:
-          mem_alloc[tokens[x]] = addr
-          addr += 1
+    if tokens[x] == "-":
+        value = -1
+        x += 1
+        check_bounds(tokens, x)
 
-          name = tokens[x]
+    if not is_number(tokens[x]):
+        raise SyntaxError("incompatible data type for uint8_t")
 
-          x += 1
-          if x == len(tokens):
-            print("incomplete statement")
-            return -1
+    value *= int(tokens[x])
+    value %= 256
 
-          if tokens[x] == "=":
-            print("variable initialization")
+    return value, x + 1
+
+
+def parser(tokens):
+    mem_alloc = {}
+    addr = 2048
+    assembly = []
+
+    data_types = ["uint8_t"]
+
+    x = 0
+
+    try:
+        while x < len(tokens):
+
+            # Variable declaration
+            if tokens[x] not in data_types:
+                raise SyntaxError("unacceptable token")
 
             x += 1
-            if x == len(tokens):
-              print("incomplete statement")
-              return -1
+            check_bounds(tokens, x)
 
-            if tokens[x] == "-":
-              print("negative number")
-              value = -1
+            # Variable identifier
+            name = tokens[x]
 
-              x += 1
-              if x == len(tokens):
-                print("incomplete statement")
-                return -1
+            if not is_identifier(name):
+                raise SyntaxError("unacceptable variable identifier")
 
-            if re.fullmatch(r"\d+", tokens[x]):
-              value *= int(tokens[x])
-              value %= 256
-              assembly.append(f"  lda ${value:02x}")
-              assembly.append(f"  sta @{mem_alloc[name]:04x}")
-              x += 1
-              if x == len(tokens):
-                print("incomplete statement")
-                return -1
+            if name in mem_alloc:
+                raise SyntaxError("variable already declared")
 
-              if tokens[x] == ";":
-                print("line complete")
+            # Memory allocation
+            mem_alloc[name] = addr
+            addr += 1
+
+            x += 1
+            check_bounds(tokens, x)
+
+            # Optional initialization
+            if tokens[x] == "=":
                 x += 1
-              else:
-                print("missing ;")
-                return -1
+                value, x = parse_value(tokens, x)
 
-            else:
-              print("incompatible data type for type uint8_")
+                assembly.append(f"  lda ${value:02x}")
+                assembly.append(f"  sta @{mem_alloc[name]:04x}")
 
-          elif tokens[x] == ";":
-            print("line complete")
-            x += 1
-          else:
-            print("missing ;")
-            return -1
+            # Statement termination
+            x = expect_token(tokens, x, ";")
 
-      else:
-        print("unacceptable variable identifier found")
+    except SyntaxError as error:
+        print(error)
+
+        if x < len(tokens):
+            print(f"Unexpected token: '{tokens[x]}'")
+        else:
+            print("Unexpected end of file")
+
         return -1
-
-    else:
-      print("unacceptable token")
-      return -1
-
-
-  return mem_alloc, assembly
+    return mem_alloc, assembly
